@@ -51,3 +51,59 @@ Linear Regression provides a useful first approach to house price prediction and
 ### Future Improvements
 
 Explore more advanced regression models, improve feature selection and investigate methods to reduce prediction errors.
+
+
+
+## Week 2 – Better Models and Avoiding Overfitting
+
+### Objective
+
+The objective of Week 2 was to improve the house price prediction model developed in Week 1 by exploring tree-based models, cross-validation and feature engineering.
+
+### Models Explored
+
+- Linear Regression
+- Decision Tree Regressor
+- Random Forest Regressor
+- Histogram Gradient Boosting Regressor
+
+### Understanding Overfitting
+
+Overfitting occurs when a model learns the training data too closely but fails to generalize effectively to unseen data.
+
+I experimented with Decision Tree depths of 3, 5, 10 and 20. The training and validation MAE plot helped me identify how increasing model complexity can create a larger gap between training and validation errors.
+
+### Cross-Validation
+
+I used 5-fold cross-validation on the training dataset to compare model performance. The model with the lowest average validation MAE was preferred.
+
+### Feature Engineering
+
+A new feature called BedroomRatio was created by dividing average bedrooms by average rooms. Its effectiveness was evaluated using cross-validation.
+
+### Results
+
+| Metric | Result |
+|---|---|
+| Best Decision Tree depth | 10 |
+| Linear Regression CV MAE | 0.5291 |
+| Decision Tree CV MAE | 0.4336 |
+| Random Forest CV MAE | 0.3486 |
+| Gradient Boosting CV MAE | 0.3167 |
+| Final selected model | Gradient Boosting |
+| Week 1 Test MAE | 0.5332 |
+| Week 2 Test MAE | 0.3096 |
+| Percentage error reduction | 41.94% |
+| Most important feature | MedInc |
+
+### Feature Importance
+
+Random Forest feature importance was visualized using a horizontal bar chart to understand which housing characteristics contributed most to the predictions.
+
+### Model Deployment Preparation
+
+The final trained model was saved as `price_model.joblib` and tested in a fresh notebook to verify that it could make predictions without retraining.
+
+### Conclusion
+
+Week 2 helped me understand model complexity, overfitting, cross-validation, feature engineering and model persistence. The selected model will be used to develop the house price prediction web application in Week 3.
