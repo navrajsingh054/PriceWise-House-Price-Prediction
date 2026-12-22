@@ -107,3 +107,61 @@ The final trained model was saved as `price_model.joblib` and tested in a fresh 
 ### Conclusion
 
 Week 2 helped me understand model complexity, overfitting, cross-validation, feature engineering and model persistence. The selected model will be used to develop the house price prediction web application in Week 3.
+
+## Week 3 – House Price Prediction Web App
+
+### Objective
+
+The objective of Week 3 was to convert the trained
+machine learning model into an interactive web
+application using Streamlit.
+
+### Features
+
+- Interactive housing input fields
+- Real-time house price estimation
+- Input ranges based on training data
+- Automatic feature engineering
+- House price distribution visualization
+- Input validation and error handling
+- Compare Two Houses mode
+
+### Technologies Used
+
+- Python
+- Streamlit
+- Pandas
+- Matplotlib
+- Scikit-learn
+- Joblib
+
+### How to Run
+
+pip install -r requirements.txt
+
+streamlit run app.py
+
+### Testing Results
+
+| Test Case | Predicted Price | Status |
+|---|---|---|
+| Notebook test row | $58,812.23 | Passed |
+| Low income | $117,153.71 | Passed |
+| High income | $516,371.17 | Passed |
+| Old housing | $258,227.02 | Passed |
+| Extreme occupancy | $387,266.88 | Passed |
+| Invalid bedrooms | No prediction | Passed |
+| Missing model file | Error message displayed | Passed |
+
+### Limitations
+
+The model uses historical California housing data.
+Extreme feature values may produce less reliable
+estimates. The dataset also contains house values
+capped at approximately $500,000.
+
+### Conclusion
+
+Week 3 demonstrates how a trained machine learning
+model can be integrated into a user-friendly web
+application for interactive predictions.
