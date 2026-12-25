@@ -1,12 +1,19 @@
 
 import streamlit as st
 import pandas as pd
+import numpy as np
 import matplotlib.pyplot as plt
 import joblib
 import json
 
 from pathlib import Path
 from matplotlib.ticker import StrMethodFormatter
+
+from what_if import (
+    prepare_features,
+    what_if_predict,
+    plot_what_if
+)
 
 st.set_page_config(
     page_title="PriceWise",
@@ -19,49 +26,40 @@ BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "price_model.joblib"
 METADATA_PATH = BASE_DIR / "metadata.json"
 
-# Load saved model
+
 @st.cache_resource
 def load_model(path, modified_time):
     return joblib.load(path)
+
 
 st.title("🏠 PriceWise")
 st.subheader("California House Price Prediction")
 
 st.write(
-    "Enter housing details to estimate the median "
-    "house value using a trained machine learning model."
+    "Estimate housing values and explore "
+    "how different features affect predictions."
 )
 
-# Check whether model file exists
 if not MODEL_PATH.is_file():
-    st.error(
-        "Model file is missing. Please place "
-        "price_model.joblib in the project folder."
-    )
+    st.error("Missing price_model.joblib file.")
     st.stop()
 
-# Load model safely
 try:
     model = load_model(
         str(MODEL_PATH),
         MODEL_PATH.stat().st_mtime_ns
     )
-except Exception as error:
-    st.error(f"Unable to load the model: {error}")
-    st.stop()
 
-# Load training information
-try:
     with open(METADATA_PATH) as file:
         metadata = json.load(file)
-except Exception:
-    st.error("metadata.json is missing or invalid.")
+
+except Exception as error:
+    st.error(f"Unable to load project files: {error}")
     st.stop()
 
 ranges = metadata["ranges"]
 examples = metadata["examples"]
 
-# User-friendly input labels
 labels = {
     "MedInc": "Median Income (in $10,000)",
     "HouseAge": "Median House Age (years)",
@@ -70,99 +68,137 @@ labels = {
     "Population": "Population",
     "AveOccup": "Average Household Occupancy",
     "Latitude": "Latitude",
-    "Longitude": "Longitude"
+    "Longitude": "Longitude",
+    "BedroomRatio": "Bedroom-to-Room Ratio"
 }
 
-# Application mode
+st.sidebar.title("Housing Details")
+
 mode = st.sidebar.radio(
     "Choose mode",
     ["Predict House Price", "Compare Two Houses"]
 )
 
-# Collect inputs and make prediction
-def predict_house(house_name, key):
 
-    st.subheader(house_name)
+# Collect housing inputs
 
-    preset = st.selectbox(
-        "Select a starting example",
-        list(examples.keys()),
-        key=f"preset_{key}"
-    )
+def collect_inputs(house_name, key):
 
-    inputs = {}
+    with st.sidebar:
 
-    for feature in metadata["features"]:
+        st.subheader(house_name)
 
-        inputs[feature] = st.number_input(
-            labels[feature],
-            min_value=float(ranges[feature]["min"]),
-            max_value=float(ranges[feature]["max"]),
-            value=float(
-                examples[preset]["inputs"][feature]
-            ),
-            format="%.10f",
-            key=f"{key}_{preset}_{feature}"
+        preset = st.selectbox(
+            "Starting example",
+            list(examples.keys()),
+            key=f"preset_{key}"
         )
 
-    # Input validation
+        inputs = {}
+
+        for feature in metadata["features"]:
+
+            minimum = float(ranges[feature]["min"])
+            maximum = float(ranges[feature]["max"])
+
+            default = float(
+                examples[preset]["inputs"][feature]
+            )
+
+            widget_key = f"{key}_{preset}_{feature}"
+
+            if feature in ["HouseAge", "Population"]:
+
+                inputs[feature] = st.slider(
+                    labels[feature],
+                    min_value=minimum,
+                    max_value=maximum,
+                    value=default,
+                    step=1.0,
+                    format="%.0f",
+                    key=widget_key
+                )
+
+            else:
+
+                inputs[feature] = st.number_input(
+                    labels[feature],
+                    min_value=minimum,
+                    max_value=maximum,
+                    value=default,
+                    format="%.10f",
+                    key=widget_key
+                )
+
+    return inputs, preset
+
+
+# Validate inputs and predict
+
+def predict_price(inputs, preset):
+
     if inputs["AveBedrms"] > inputs["AveRooms"]:
+
         st.warning(
             "Average bedrooms cannot exceed average rooms."
         )
+
         return None
 
-    if (
-        inputs["AveRooms"] <= 0
-        or inputs["AveBedrms"] <= 0
-        or inputs["AveOccup"] <= 0
-        or inputs["Population"] <= 0
-    ):
-        st.warning(
-            "Rooms, bedrooms, occupancy and population "
-            "must be positive."
-        )
+    if any(inputs[f] <= 0 for f in [
+        "AveRooms", "AveBedrms",
+        "Population", "AveOccup"
+    ]):
+
+        st.warning("Housing inputs must be positive.")
         return None
-
-    sample = pd.DataFrame([inputs])
-
-    # Recreate Week 2 engineered feature if needed
-    if "BedroomRatio" in model.feature_names_in_:
-        sample["BedroomRatio"] = (
-            sample["AveBedrms"] / sample["AveRooms"]
-        )
-
-    # Match exact training feature order
-    sample = sample[list(model.feature_names_in_)]
 
     try:
-        prediction = model.predict(sample)[0]
-        price = float(prediction * 100000)
+
+        sample = prepare_features([inputs], model)
+
+        price = float(
+            model.predict(sample)[0] * 100000
+        )
 
     except Exception as error:
+
         st.error(f"Prediction failed: {error}")
         return None
 
-    # Display predicted price
     st.metric(
         "Estimated Median House Value",
         f"${price:,.2f}"
     )
 
     if price < 0:
-        st.warning("The model produced an unrealistic negative estimate.")
+        st.warning("Unrealistic negative prediction.")
 
-    # Show notebook reference for unchanged input
-    if all(
-        inputs[feature] == examples[preset]["inputs"][feature]
-        for feature in inputs
-    ):
+    if price > 500001:
+        st.warning(
+            "This prediction exceeds the approximate "
+            "upper limit of the historical dataset."
+        )
+
+    unchanged = all(
+        np.isclose(
+            inputs[f],
+            examples[preset]["inputs"][f],
+            rtol=0,
+            atol=1e-10
+        )
+        for f in inputs
+    )
+
+    if unchanged:
+
         expected = examples[preset]["expected_price"]
 
         if abs(price - expected) < 0.005:
             st.success("Prediction matches the notebook.")
+
         else:
-            st.warning("Prediction differs from the notebook.")
+            st.warning("Prediction differs from notebook.")
 
     with st.expander("View model input data"):
         st.dataframe(sample)
@@ -170,96 +206,235 @@ def predict_house(house_name, key):
     return price
 
 
-# Single house mode
-predictions = []
+# Store predictions and current input combinations
+
+houses = {}
 
 if mode == "Predict House Price":
 
-    left, right = st.columns([1, 1])
+    inputs, preset = collect_inputs(
+        "Your House", "single"
+    )
 
-    with left:
-        price = predict_house("Housing Details", "single")
+    price = predict_price(inputs, preset)
 
     if price is not None:
-        predictions.append(("Estimated price", price))
+        houses["Your House"] = (inputs, price)
 
-    chart_area = right
-
-# Compare two houses mode
 else:
+
+    inputs1, preset1 = collect_inputs("House A", "a")
+
+    inputs2, preset2 = collect_inputs("House B", "b")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        price1 = predict_house("House A", "a")
+
+        st.subheader("House A")
+
+        price1 = predict_price(inputs1, preset1)
+
+        if price1 is not None:
+            houses["House A"] = (inputs1, price1)
 
     with col2:
-        price2 = predict_house("House B", "b")
 
-    if price1 is not None:
-        predictions.append(("House A", price1))
+        st.subheader("House B")
 
-    if price2 is not None:
-        predictions.append(("House B", price2))
+        price2 = predict_price(inputs2, preset2)
+
+        if price2 is not None:
+            houses["House B"] = (inputs2, price2)
 
     if price1 is not None and price2 is not None:
+
         st.info(
-            f"Difference in estimated value: "
+            f"Price difference: "
             f"${abs(price1 - price2):,.2f}"
         )
 
-    chart_area = st.container()
-
 
 # House price distribution
-with chart_area:
 
-    st.subheader("House Price Distribution")
+st.divider()
 
-    prices = [
-        value * 100000
-        for value in metadata["house_prices"]
-    ]
+st.subheader("House Price Distribution")
 
-    fig, ax = plt.subplots(figsize=(8, 5))
+fig, ax = plt.subplots(figsize=(9, 4))
 
-    ax.hist(
-        prices,
-        bins=30,
-        color="steelblue",
-        edgecolor="white",
-        alpha=0.8
+ax.hist(
+    np.array(metadata["house_prices"]) * 100000,
+    bins=30,
+    color="steelblue",
+    edgecolor="white"
+)
+
+colors = ["red", "orange"]
+
+for i, (name, (_, price)) in enumerate(houses.items()):
+
+    ax.axvline(
+        price,
+        color=colors[i],
+        linestyle="--",
+        linewidth=2,
+        label=f"{name}: ${price:,.0f}"
     )
 
-    colors = ["red", "darkorange"]
+ax.set_xlabel("Median House Value ($)")
+ax.set_ylabel("Frequency")
 
-    for index, (name, price) in enumerate(predictions):
+ax.xaxis.set_major_formatter(
+    StrMethodFormatter("${x:,.0f}")
+)
 
-        ax.axvline(
-            price,
-            color=colors[index],
-            linestyle="--",
-            linewidth=2.5,
-            label=f"{name}: ${price:,.0f}"
-        )
+if houses:
+    ax.legend()
 
-    ax.set_xlabel("Median House Value ($)")
-    ax.set_ylabel("Frequency")
+fig.tight_layout()
 
-    ax.xaxis.set_major_formatter(
-        StrMethodFormatter("${x:,.0f}")
+st.pyplot(fig)
+plt.close(fig)
+
+
+# What-If Explorer
+
+st.divider()
+
+st.header("📈 What-If Explorer")
+
+st.write(
+    "Change one feature while keeping the "
+    "remaining housing inputs fixed."
+)
+
+if houses:
+
+    selected_house = st.selectbox(
+        "Explore house",
+        list(houses.keys())
     )
 
-    if predictions:
-        ax.legend()
+    feature = st.selectbox(
+        "Choose a feature to explore",
+        metadata["features"],
+        format_func=lambda x: labels[x]
+    )
 
-    fig.tight_layout()
+    current_inputs, current_price = houses[selected_house]
+
+    results = what_if_predict(
+        model,
+        current_inputs,
+        feature,
+        ranges
+    )
+
+    fig = plot_what_if(
+        results,
+        labels[feature],
+        current_inputs[feature],
+        current_price
+    )
 
     st.pyplot(fig)
     plt.close(fig)
 
+    valid_results = results.dropna()
+
+    if not valid_results.empty:
+
+        first_price = valid_results[
+            "Predicted Price"
+        ].iloc[0]
+
+        last_price = valid_results[
+            "Predicted Price"
+        ].iloc[-1]
+
+        st.write(
+            f"Across the valid range of {labels[feature]}, "
+            f"the model's endpoint predictions are "
+            f"${first_price:,.0f} and ${last_price:,.0f}."
+        )
+
+    st.caption(
+        "This graph describes the model's behavior, "
+        "not a causal relationship. Invalid housing "
+        "combinations are excluded."
+    )
+
+else:
+
+    st.warning(
+        "Enter valid housing details to use the explorer."
+    )
+
+
+# California housing map
+
+st.divider()
+
+st.header("📍 California Housing Locations")
+
+map_data = pd.DataFrame(metadata["map_points"])
+
+st.map(map_data, zoom=5)
+
 st.caption(
-    "These estimates are based on historical California "
-    "housing data from 1990. They represent neighborhood "
-    "median values, not current individual property valuations."
+    f"Showing {len(map_data):,} sampled census block groups "
+    "from the California Housing dataset."
+)
+
+
+# Feature importance and explanation
+
+st.divider()
+
+st.header("What Drives Price?")
+
+feature_importance = pd.Series(
+    metadata["feature_importance"]
+).sort_values(ascending=False)
+
+st.bar_chart(feature_importance)
+
+st.caption(
+    "Feature importance is from the Week 2 Random Forest model."
+)
+
+st.write("**Top three features:**")
+
+descriptions = {
+    "MedInc": "Household income can reflect purchasing power.",
+    "HouseAge": "Housing age may reflect differences in local housing stock.",
+    "AveRooms": "Average room count describes housing characteristics.",
+    "AveBedrms": "Average bedroom count describes housing composition.",
+    "Population": "Population describes neighborhood size.",
+    "AveOccup": "Occupancy describes average household size.",
+    "Latitude": "Latitude helps represent geographical location.",
+    "Longitude": "Longitude helps represent geographical location.",
+    "BedroomRatio": "The ratio describes the proportion of bedrooms."
+}
+
+for feature, score in feature_importance.head(3).items():
+
+    st.write(
+        f"- **{labels.get(feature, feature)}:** "
+        f"{descriptions.get(feature, '')}"
+    )
+
+st.info(
+    "The What-If Explorer shows how the selected model "
+    "responds to changing features. Feature importance "
+    "and model predictions do not establish causation."
+)
+
+st.divider()
+
+st.caption(
+    "Educational project based on 1990 California census data. "
+    "Predictions represent historical neighborhood median "
+    "house values, not current property valuations."
 )
