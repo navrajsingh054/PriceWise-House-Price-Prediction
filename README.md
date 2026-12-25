@@ -165,3 +165,61 @@ capped at approximately $500,000.
 Week 3 demonstrates how a trained machine learning
 model can be integrated into a user-friendly web
 application for interactive predictions.
+
+## Week 4 – Capstone: What-If Explorer and Final Polish
+
+### Project Overview
+
+PriceWise is an end-to-end machine learning project that predicts historical median house values using the California Housing dataset. The project combines data exploration, model training, evaluation, feature engineering and interactive prediction through a Streamlit application.
+
+### Model Development
+
+| Model | 5-Fold CV MAE |
+|---|---:|
+| Linear Regression | 0.5291 |
+| Decision Tree | 0.4336 |
+| Random Forest | 0.3486 |
+
+The final model was selected based on cross-validation performance, with its predictive accuracy evaluated using the held-out test dataset.
+
+### Final Application Features
+
+- Interactive housing price prediction
+- Input validation and missing-file handling
+- Automatic feature engineering
+- House price distribution visualization
+- Side-by-side housing comparison
+- What-If Explorer with 30 feature values
+- California housing location map with 2,000 records
+- Feature importance and model interpretation
+- Sidebar-based input controls
+
+### What-If Analysis
+
+The What-If Explorer examines how the trained model responds when one feature changes while the other input features remain constant.
+
+All valid combinations are predicted in a single batch for efficiency. The current feature value is marked on the chart for comparison.
+
+### Geographic Visualization
+
+An interactive map displays 2,000 randomly sampled census block groups from the California Housing dataset using latitude and longitude coordinates.
+
+### Installation and Usage
+
+1. Download or clone the project repository.
+2. Create a Python virtual environment.
+3. Install dependencies using `pip install -r requirements.txt`.
+4. Run `streamlit run app.py`.
+5. Open the application in your browser.
+
+### Limitations
+
+- The dataset contains historical information from the 1990 California census.
+- Predictions represent neighborhood median house values rather than individual properties.
+- House values in the source dataset are capped at approximately $500,000.
+- Extreme input combinations may produce unreliable estimates.
+- Feature importance and What-If analysis do not establish causal relationships.
+
+### Conclusion
+
+This four-week capstone project helped me understand the complete machine learning workflow, from exploring raw data and training regression models to evaluating performance, developing an interactive application and explaining model behavior.
